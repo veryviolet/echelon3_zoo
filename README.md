@@ -35,10 +35,6 @@ net:
     num_class: 2
 ```
 
-Modules under `echelon3_zoo.nets.timm_addons` and `echelon3_zoo.nets.custom` register their
-models with [timm](https://github.com/huggingface/timm) (`timm.create_model('gc_vit_tiny', ...)`,
-`timm.create_model('crossvit_9_dagger_224', ...)`) once imported.
-
 ## Contents
 
 ### `echelon3_zoo.nets.monolithic` — end-to-end segmentation networks
@@ -76,19 +72,9 @@ models with [timm](https://github.com/huggingface/timm) (`timm.create_model('gc_
 - **efficientnet_lite.py** — EfficientNet-Lite 0-4.
 - **trivia.py** — identity pass-through network, useful for debugging pipelines.
 
-### `echelon3_zoo.nets.timm_addons`
-
-- **gc_vit.py** — [GC-ViT](https://arxiv.org/abs/2206.09959), port of
-  [NVlabs/GCVit](https://github.com/NVlabs/GCVit). The file retains NVIDIA CORPORATION's original
-  copyright/license header (all rights reserved; use governed by the original NVIDIA license) —
-  review it before commercial use. Registers `gc_vit_{xxtiny,xtiny,tiny,small,base}` with timm.
-
-### `echelon3_zoo.nets.custom`
-
-- **crossvit.py** — [CrossViT](https://arxiv.org/abs/2103.14899), port of
-  [IBM/CrossViT](https://github.com/IBM/CrossViT) (Copyright IBM, SPDX
-  `Apache-2.0`). Registers the `crossvit_*` model family with timm; pretrained weights are pulled
-  from the IBM GitHub releases.
+Transformer backbones (ViT, Swin, CrossViT, GC-ViT and hundreds more) are intentionally
+not vendored here — use them straight from [timm](https://github.com/huggingface/timm)
+(`module: timm` / `type: create_model` in the config).
 
 ## Dependencies
 
@@ -104,4 +90,4 @@ Optional:
 
 All architectures are ports of the referenced original works; original paper and repository
 references are kept in the file headers. Original licenses apply to the respective files
-(Apache-2.0 for CrossViT, NVIDIA license for GC-ViT, MIT for imgclsmob-derived backbones).
+(MIT for imgclsmob-derived backbones).
