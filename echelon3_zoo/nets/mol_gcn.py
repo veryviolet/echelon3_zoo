@@ -1,6 +1,6 @@
 """Компактный 2D message-passing GNN на молекулярных графах (чистый PyTorch, без
 torch_geometric). Работает на СУЩЕСТВУЮЩЕМ SGD-`Trainer`: вход — паддинг-граф
-``(node_features, adj_norm, mask)`` из ``echelon3.data.molecular.MoleculeGraphDataset``,
+``(node_features, adj_norm, mask)`` из ``echelon3_zoo.molecular.MoleculeGraphDataset``,
 выход — предсказание (по умолчанию скаляр на молекулу для регрессии ADMET-эндпоинта).
 
 Слой: ``H <- ReLU(A_norm · H · W)`` (adjacency со self-loops и симметричной нормировкой
