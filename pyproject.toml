@@ -1,0 +1,18 @@
+[project]
+name = "echelon3-zoo"
+version = "0.1.0"
+description = "echelon3 zoo: concrete nets, datasets and domain components for the echelon3 training framework"
+requires-python = ">=3.10"
+dependencies = ["echelon3"]
+
+[project.optional-dependencies]
+# Молекулярные (ADMET/хемоинформатика) компоненты: SmilesFeaturizer, MoleculeGraphDataset,
+# MolGCN. Требуют rdkit — держим в отдельном extra, чтобы базовый zoo оставался лёгким.
+molecular = ["rdkit>=2023.9"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["echelon3_zoo"]
