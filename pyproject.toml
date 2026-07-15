@@ -9,6 +9,8 @@ dependencies = ["echelon3"]
 # Молекулярные (ADMET/хемоинформатика) компоненты: SmilesFeaturizer, MoleculeGraphDataset,
 # MolGCN. Требуют rdkit — держим в отдельном extra, чтобы базовый zoo оставался лёгким.
 molecular = ["rdkit>=2023.9"]
+# Докинг (белок-лиганд, поза): DockingComplexDataset, EGNN, метрики RMSD/success.
+docking = ["rdkit>=2023.9", "scipy>=1.10"]
 
 [build-system]
 requires = ["hatchling"]

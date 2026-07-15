@@ -1,0 +1,48 @@
+# Базовый молекулярный докинг в echelon3: EGNN восстанавливает позу лиганда в кармане.
+# Комплексы переменного размера батчатся через collate_fn-КОМПОНЕНТ (движок строит его),
+# всё остальное — обычный SGD-путь. Требует rdkit + scipy (echelon3-zoo[docking]).
+net:
+  module: echelon3_zoo.nets.egnn
+  type: EGNN
+  config: { hidden: 64, layers: 4 }
+
+data:
+  train: { module: echelon3_zoo.docking, type: DockingComplexDataset,
+           config: { root: dock_data/train, pocket_radius: 8.0, sigma_trans: 2.0, sigma_rot: 0.5, seed: 0 } }
+  test:  { module: echelon3_zoo.docking, type: DockingComplexDataset,
+           config: { root: dock_data/test,  pocket_radius: 8.0, sigma_trans: 2.0, sigma_rot: 0.5, seed: 1 } }
+
+dataloaders:
+  train:
+    module: torch.utils.data
+    type: DataLoader
+    config:
+      batch_size: 8
+      shuffle: true
+      drop_last: true
+      num_workers: 0
+      collate_fn: { module: echelon3_zoo.docking, type: DockingCollate, config: {} }
+  test:
+    module: torch.utils.data
+    type: DataLoader
+    config:
+      batch_size: 16
+      num_workers: 0
+      collate_fn: { module: echelon3_zoo.docking, type: DockingCollate, config: {} }
+
+loss:
+  - coord: { module: echelon3_zoo.docking.loss, type: CoordMSELoss, config: {} }
+
+metrics:
+  - rmsd:     { module: echelon3_zoo.docking.metrics, type: RMSD,          config: {} }
+  - success:  { module: echelon3_zoo.docking.metrics, type: SuccessRate2A, config: {} }
+  - centroid: { module: echelon3_zoo.docking.metrics, type: CentroidRMSD,  config: {} }
+
+optimizer: { module: torch.optim, type: AdamW, config: { lr: 0.001, weight_decay: 0.0001 } }
+
+trainer:
+  module: echelon3.trainers.baseline
+  type: Trainer
+  config: { epochs: 30, keep_best_on: { rmsd: { mode: directional, value: low } } }
+
+target: { path: ./out_dock, checkpoints_to_keep: 1 }

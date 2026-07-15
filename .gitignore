@@ -8,3 +8,9 @@ outputs/
 .venv/
 .idea/
 *.log
+
+# generated example data / outputs
+**/dock_data/
+**/admet_data/
+tab_data/
+out_*/

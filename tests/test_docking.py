@@ -1,0 +1,70 @@
+"""Базовый докинг: синтетические комплексы -> DockingComplexDataset + DockingCollate
+(переменный размер) -> EGNN -> координатный лосс + RMSD, через штатный SGD-Trainer.
+rdkit + scipy по importorskip."""
+import os
+
+import numpy as np
+import pytest
+import torch
+
+pytest.importorskip("rdkit")
+pytest.importorskip("scipy")
+from torch.utils.data import DataLoader
+
+from echelon3_zoo.docking import DockingComplexDataset, DockingCollate, ATOM_FEATURE_DIM
+from echelon3_zoo.docking.loss import CoordMSELoss
+from echelon3_zoo.docking.metrics import RMSD, SuccessRate2A
+from echelon3_zoo.nets.egnn import EGNN
+from echelon3_zoo.examples.docking.gen_docking_data import _make_complex
+
+
+def _gen(root, n, base):
+    made, i = 0, 0
+    while made < n:
+        smi = "c1ccccc1" if i % 2 else "CCO"
+        if _make_complex(smi, base + i, os.path.join(root, f"cx{made:03d}")):
+            made += 1
+        i += 1
+    return root
+
+
+def test_dataset_collate_egnn_shapes(tmp_path):
+    root = _gen(str(tmp_path / "cx"), 6, 0)
+    ds = DockingComplexDataset(root=root, sigma_trans=1.0, sigma_rot=0.3)
+    (feats, coords, is_lig), target = ds[0]
+    assert feats.shape[1] == ATOM_FEATURE_DIM and coords.shape[1] == 3
+    assert torch.isnan(target).any() and (~torch.isnan(target[:, 0])).sum() == int(is_lig.sum())
+
+    (bf, bc, bl, bm), bt = next(iter(DataLoader(ds, batch_size=3, collate_fn=DockingCollate())))
+    out = EGNN(hidden=32, layers=2)((bf, bc, bl, bm))
+    assert out.shape == bc.shape                          # эквивариантный выход = координаты
+    assert torch.isfinite(CoordMSELoss()(out, bt))
+    m = RMSD(); m.update(out.detach(), bt)
+    assert np.isfinite(m.compute())
+
+
+def test_docking_trains_via_baseline_trainer(tmp_path):
+    from echelon3.trainers.baseline import Trainer
+    from echelon3.checkpoint.manager import CheckpointManager
+
+    tr = _gen(str(tmp_path / "train"), 24, 0)
+    te = _gen(str(tmp_path / "test"), 12, 5000)
+    net = EGNN(hidden=48, layers=3)
+    trainer = Trainer(
+        epochs=6,
+        train_dataloader=DataLoader(DockingComplexDataset(root=tr), batch_size=6,
+                                    shuffle=True, drop_last=True, collate_fn=DockingCollate()),
+        test_dataloader=DataLoader(DockingComplexDataset(root=te), batch_size=8,
+                                   collate_fn=DockingCollate()),
+        net=net,
+        losses={"coord": (CoordMSELoss(), 1.0)},
+        metrics={"rmsd": RMSD(), "success": SuccessRate2A()},
+        optimizer=torch.optim.AdamW(net.parameters(), lr=0.002),
+        scheduler=None,
+        ckpt_manager=CheckpointManager(path=str(tmp_path / "out"), checkpoints_to_keep=1),
+        mlops_logger=None, device=torch.device("cpu"),
+        keep_best_on={"rmsd": {"mode": "directional", "value": "low"}},
+        times_to_validate_per_epoch=1,
+    )
+    trainer.train()                                       # graph-batched via collate, no core hack
+    assert len(trainer._ckpt_manager.idxs) >= 1
