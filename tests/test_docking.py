@@ -11,7 +11,10 @@ pytest.importorskip("rdkit")
 pytest.importorskip("scipy")
 from torch.utils.data import DataLoader
 
-from echelon3_zoo.docking import DockingComplexDataset, DockingCollate, ATOM_FEATURE_DIM
+from echelon3_zoo.docking import (
+    DockingComplexDataset, PoseBustersDataset, DockingCollate, ATOM_FEATURE_DIM,
+    ComplexReader, PocketExtractor, ComplexFeaturizer, mol_coords_syms,
+)
 from echelon3_zoo.docking.loss import CoordMSELoss
 from echelon3_zoo.docking.metrics import RMSD, SuccessRate2A
 from echelon3_zoo.nets.egnn import EGNN
@@ -54,13 +57,25 @@ def test_real_layout_filename_patterns(tmp_path):
         os.rename(os.path.join(d, "protein.pdb"), os.path.join(d, f"{name}_protein.pdb"))
         os.rename(os.path.join(d, "ligand.sdf"), os.path.join(d, f"{name}_ligand.sdf"))
 
-    ds = DockingComplexDataset(root=root, protein_file="{name}_protein.pdb",
-                               ligand_file="{name}_ligand.sdf")
-    (f, c, il), t = ds[0]
+    # per-source класс сам ставит {name}_*-паттерны PoseBusters
+    (f, c, il), t = PoseBustersDataset(root=root)[0]
     assert f.shape[1] == ATOM_FEATURE_DIM and int(il.sum()) > 0
     # дефолтные имена отсутствуют -> glob-фолбэк по *protein*.pdb / *ligand*.sdf
     (f2, _, _), _ = DockingComplexDataset(root=root)[0]
     assert f2.shape[1] == ATOM_FEATURE_DIM
+
+
+def test_reusable_reader_pocket_featurizer(tmp_path):
+    """Чтение/карман/фичеризация вынесены в самостоятельные, переиспользуемые классы."""
+    d = str(tmp_path / "cx0")
+    _make_complex("c1ccccc1", 1, d)
+    prot, lig = ComplexReader().read(d)
+    lig_xyz, lig_sym = mol_coords_syms(lig)
+    prot_xyz, prot_sym = mol_coords_syms(prot)
+    poc_xyz, poc_sym = PocketExtractor(radius=8.0)(prot_xyz, prot_sym, lig_xyz)
+    assert len(poc_xyz) == len(poc_sym) <= len(prot_xyz)
+    feats = ComplexFeaturizer().build(lig_sym, poc_sym)
+    assert feats.shape == (len(lig_sym) + len(poc_sym), ATOM_FEATURE_DIM)
 
 
 def test_docking_trains_via_baseline_trainer(tmp_path):
