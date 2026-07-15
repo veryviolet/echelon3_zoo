@@ -49,11 +49,16 @@ class DockingComplexDataset:
     """Комплексы белок-лиганд для предсказания позы.
 
     Args (``config:``):
-      * ``root``: директория, где каждый под-каталог — комплекс с ``protein.pdb`` +
-        ``ligand.sdf`` (формат PDBBind/PoseBusters). Либо ``complexes``: явный список путей.
+      * ``root``: директория, где каждый под-каталог — комплекс. Либо ``complexes``: явный
+        список путей.
+      * ``protein_file`` / ``ligand_file``: имена файлов. Поддерживают плейсхолдер ``{name}``
+        (= имя под-каталога), так что реальные раскладки читаются напрямую:
+        PoseBusters — ``{name}_protein.pdb`` / ``{name}_ligand.sdf``; PDBBind —
+        ``{name}_protein.pdb`` / ``{name}_ligand.mol2``; синтетика — ``protein.pdb`` /
+        ``ligand.sdf``. Лиганд ``.sdf`` или ``.mol2`` (rdkit). Если точного файла нет —
+        glob-фолбэк (``*protein*.pdb`` / ``*ligand*.{sdf,mol2}``).
       * ``pocket_radius``: карман = атомы белка в этом радиусе (Å) от любого атома лиганда.
       * ``sigma_trans`` / ``sigma_rot``: масштаб искажения стартовой позы (Å / рад).
-      * ``protein_file`` / ``ligand_file``: имена файлов (по умолчанию protein.pdb / ligand.sdf).
     """
 
     def __init__(self, root=None, complexes=None, pocket_radius=8.0,
@@ -74,11 +79,32 @@ class DockingComplexDataset:
     def __len__(self):
         return len(self.dirs)
 
+    @staticmethod
+    def _resolve(d, name, pattern, fallbacks):
+        cand = os.path.join(d, pattern.format(name=name))
+        if os.path.exists(cand):
+            return cand
+        for g in fallbacks:                                   # реальные наборы: glob-фолбэк
+            hits = sorted(glob.glob(os.path.join(d, g)))
+            if hits:
+                return hits[0]
+        raise FileNotFoundError(f"{d}: no file matching {pattern.format(name=name)} or {fallbacks}")
+
+    @staticmethod
+    def _load_ligand(path):
+        from rdkit import Chem
+        if path.lower().endswith(".mol2"):                    # PDBBind часто mol2 (лучше bond orders)
+            return Chem.MolFromMol2File(path, sanitize=False, removeHs=False)
+        return next(iter(Chem.SDMolSupplier(path, sanitize=False, removeHs=False)))
+
     def __getitem__(self, i):
         from rdkit import Chem
         d = self.dirs[i]
-        lig = next(iter(Chem.SDMolSupplier(os.path.join(d, self.ligand_file), sanitize=False, removeHs=False)))
-        prot = Chem.MolFromPDBFile(os.path.join(d, self.protein_file), sanitize=False, removeHs=False)
+        name = os.path.basename(d.rstrip("/"))
+        lig_path = self._resolve(d, name, self.ligand_file, ["*ligand*.sdf", "*ligand*.mol2", "*.sdf", "*.mol2"])
+        prot_path = self._resolve(d, name, self.protein_file, ["*protein*.pdb", "*.pdb"])
+        lig = self._load_ligand(lig_path)
+        prot = Chem.MolFromPDBFile(prot_path, sanitize=False, removeHs=False)
         lig_xyz, lig_sym = _read_mol_coords(lig)
         prot_xyz, prot_sym = _read_mol_coords(prot)
 

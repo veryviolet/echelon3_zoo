@@ -43,6 +43,26 @@ def test_dataset_collate_egnn_shapes(tmp_path):
     assert np.isfinite(m.compute())
 
 
+def test_real_layout_filename_patterns(tmp_path):
+    """Реальные наборы (PoseBusters/PDBBind): файлы <name>_protein.pdb / <name>_ligand.sdf.
+    Датасет читает их по {name}-шаблону; при дефолтных именах — glob-фолбэк их находит."""
+    root = str(tmp_path / "cx")
+    for k in range(3):
+        d = os.path.join(root, f"5abc{k}")
+        _make_complex("c1ccccc1", 100 + k, d)
+        name = os.path.basename(d)
+        os.rename(os.path.join(d, "protein.pdb"), os.path.join(d, f"{name}_protein.pdb"))
+        os.rename(os.path.join(d, "ligand.sdf"), os.path.join(d, f"{name}_ligand.sdf"))
+
+    ds = DockingComplexDataset(root=root, protein_file="{name}_protein.pdb",
+                               ligand_file="{name}_ligand.sdf")
+    (f, c, il), t = ds[0]
+    assert f.shape[1] == ATOM_FEATURE_DIM and int(il.sum()) > 0
+    # дефолтные имена отсутствуют -> glob-фолбэк по *protein*.pdb / *ligand*.sdf
+    (f2, _, _), _ = DockingComplexDataset(root=root)[0]
+    assert f2.shape[1] == ATOM_FEATURE_DIM
+
+
 def test_docking_trains_via_baseline_trainer(tmp_path):
     from echelon3.trainers.baseline import Trainer
     from echelon3.checkpoint.manager import CheckpointManager
