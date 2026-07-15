@@ -78,6 +78,28 @@ def test_reusable_reader_pocket_featurizer(tmp_path):
     assert feats.shape == (len(lig_sym) + len(poc_sym), ATOM_FEATURE_DIM)
 
 
+def test_pose_deterministic_per_index(tmp_path):
+    """Старт-поза детерминирована по индексу (стабильна между вызовами/эпохами/объектами) —
+    иначе eval валидируется на новом искажении каждую эпоху и метрики несравнимы."""
+    root = _gen(str(tmp_path / "cx"), 4, 0)
+    ds = DockingComplexDataset(root=root, sigma_trans=2.0, sigma_rot=0.5)
+    (_, c1, _), _ = ds[0]
+    (_, c2, _), _ = ds[0]
+    assert torch.allclose(c1, c2)                     # повторный вызов — та же поза
+    (_, c3, _), _ = DockingComplexDataset(root=root)[0]
+    assert torch.allclose(c1, c3)                     # тот же индекс+seed в новом объекте — та же
+    (_, c4, _), _ = ds[1]
+    assert not torch.allclose(c1[:1], c4[:1])         # другой индекс — другое искажение
+
+
+def test_metrics_dist_reduce_noop_outside_ddp():
+    from echelon3_zoo.docking.metrics import RMSD
+    m = RMSD()
+    m._vals = [1.0, 2.0]
+    m.dist_reduce()                                   # вне DDP — no-op, не падает
+    assert m.compute() == 1.5
+
+
 def test_docking_trains_via_baseline_trainer(tmp_path):
     from echelon3.trainers.baseline import Trainer
     from echelon3.checkpoint.manager import CheckpointManager

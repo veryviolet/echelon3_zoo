@@ -24,9 +24,13 @@ def read_ligand(path):
 
 def mol_coords_syms(mol):
     """(координаты[N,3], символы элементов) из rdkit-мола с конформером."""
+    if mol is None or mol.GetNumConformers() == 0:
+        raise ValueError("mol_coords_syms: mol is None or has no 3D conformer")
+    n = mol.GetNumAtoms()
     conf = mol.GetConformer()
-    xyz = np.array([list(conf.GetAtomPosition(i)) for i in range(mol.GetNumAtoms())], dtype=np.float64)
-    syms = [mol.GetAtomWithIdx(i).GetSymbol() for i in range(mol.GetNumAtoms())]
+    xyz = (np.array([list(conf.GetAtomPosition(i)) for i in range(n)], dtype=np.float64)
+           if n else np.empty((0, 3), dtype=np.float64))     # 0 атомов -> (0,3), не (0,)
+    syms = [mol.GetAtomWithIdx(i).GetSymbol() for i in range(n)]
     return xyz, syms
 
 
@@ -58,4 +62,6 @@ class ComplexReader:
         prot = read_protein(self._resolve(d, name, self.protein_file, ["*protein*.pdb", "*.pdb"]))
         lig = read_ligand(self._resolve(d, name, self.ligand_file,
                                         ["*ligand*.sdf", "*ligand*.mol2", "*.sdf", "*.mol2"]))
+        if prot is None or lig is None:                       # битый файл — понятная ошибка, не None-краш
+            raise ValueError(f"{d}: rdkit failed to parse protein/ligand (skip or fix this complex)")
         return prot, lig

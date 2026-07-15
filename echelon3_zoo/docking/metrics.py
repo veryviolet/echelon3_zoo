@@ -32,6 +32,17 @@ class _PoseMetric(Metric):
         self._vals.extend(self._per_complex(pred.detach().cpu().float(),
                                             target.detach().cpu().float()))
 
+    def dist_reduce(self):
+        """DDP: собрать per-complex значения со ВСЕХ рангов перед compute() (валидация
+        шардирована DistributedSampler'ом). Средние по комплексам нельзя свести одним
+        SUM-all-reduce — поэтому all_gather списков и конкатенация."""
+        import torch.distributed as dist
+        if not (dist.is_available() and dist.is_initialized()):
+            return
+        gathered = [None] * dist.get_world_size()
+        dist.all_gather_object(gathered, list(self._vals))
+        self._vals = [v for part in gathered for v in part]
+
 
 class RMSD(_PoseMetric):
     def compute(self):

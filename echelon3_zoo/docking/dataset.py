@@ -49,7 +49,7 @@ class DockingComplexDataset:
         self.pocket = pocket_extractor or PocketExtractor(pocket_radius)
         self.featurizer = featurizer or ComplexFeaturizer()
         self.sigma_trans, self.sigma_rot = float(sigma_trans), float(sigma_rot)
-        self._rng = np.random.default_rng(seed)
+        self.seed = int(seed)
 
     def __len__(self):
         return len(self.dirs)
@@ -60,7 +60,10 @@ class DockingComplexDataset:
         prot_xyz, prot_sym = mol_coords_syms(prot)
         poc_xyz, poc_sym = self.pocket(prot_xyz, prot_sym, lig_xyz)
 
-        lig_init = _perturb(lig_xyz, self.sigma_trans, self.sigma_rot, self._rng)
+        # RNG детерминирован по индексу: старт-поза стабильна между эпохами и воркерами
+        # (иначе eval валидируется на новом искажении каждую эпоху -> метрики несравнимы).
+        rng = np.random.default_rng((self.seed, i))
+        lig_init = _perturb(lig_xyz, self.sigma_trans, self.sigma_rot, rng)
         n_lig, n_poc = len(lig_xyz), len(poc_xyz)
         feats = self.featurizer.build(lig_sym, poc_sym)
         coords = np.concatenate([lig_init, poc_xyz], 0)
